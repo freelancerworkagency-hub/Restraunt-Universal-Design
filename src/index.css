@@ -1,0 +1,165 @@
+@import "tailwindcss";
+
+:root {
+  --accent: #111111;
+  --accent-hover: #2b2b29;
+  --accent-soft: #f2f2ef;
+  --accent-border: #d4d4d0;
+  --accent-ink: #111111;
+}
+
+@theme {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-accent: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --color-brand-50: var(--accent-soft);
+  --color-brand-100: var(--accent-border);
+  --color-brand-500: var(--accent);
+  --color-brand-600: var(--accent-hover);
+  --color-brand-700: var(--accent-hover);
+  --color-ink-900: #111111;
+  --color-ink-700: #444441;
+  --color-ink-500: #6e6e6a;
+  --color-canvas: #ffffff;
+  --color-surface-stone: #f5f5f3;
+  --color-hairline: #e6e6e2;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: #ffffff;
+    color: #111111;
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-accent {
+    font-family: var(--font-display);
+  }
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes adSlideProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes cartBarPulseEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.95);
+    box-shadow: 0 10px 25px -5px rgba(17, 17, 17, 0.25), 0 0 0 0 rgba(17, 17, 17, 0.22);
+  }
+  42% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.025);
+    box-shadow: 0 20px 35px -8px rgba(17, 17, 17, 0.34), 0 0 0 8px rgba(17, 17, 17, 0.08);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.996);
+    box-shadow: 0 18px 30px -8px rgba(17, 17, 17, 0.28), 0 0 0 14px rgba(17, 17, 17, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  }
+}
+
+@keyframes cartBarIconPulse {
+  0% {
+    transform: scale(0.85);
+  }
+  50% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-cart-bar-enter {
+  animation: cartBarPulseEnter 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity, box-shadow;
+}
+
+.animate-cart-icon-pulse {
+  animation: cartBarIconPulse 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+@keyframes qrScanSweep {
+  0% {
+    transform: translateY(0%);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateY(152px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0%);
+    opacity: 0.9;
+  }
+}
+
+.animate-qr-sweep {
+  animation: qrScanSweep 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-kot,
+  #printable-kot * {
+    visibility: visible;
+  }
+  #printable-kot {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 20px;
+    background: #ffffff;
+    box-shadow: none;
+    border: none;
+    width: 100%;
+    max-width: 340px;
+  }
+}

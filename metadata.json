@@ -1,0 +1,6 @@
+{
+  "name": "Restaurant Showcase",
+  "description": "Minimalist universal white-label restaurant website showcase with online ordering, live order tracking, table reservations, dining bill pay, and partner portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
