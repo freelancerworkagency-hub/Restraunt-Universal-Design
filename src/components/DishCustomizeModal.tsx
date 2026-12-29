@@ -1,18 +1,22 @@
 import { useState } from 'react';
-import { BookOpen, Check, Clock, Flame, Minus, Plus, SlidersHorizontal, Star, Users, X } from 'lucide-react';
+import { BookOpen, Check, CheckCircle2, Clock, Dumbbell, Flame, Minus, Plus, SlidersHorizontal, Star, Users, X } from 'lucide-react';
 import type { CartSelection, MenuItem } from '../types';
 import { DietMark } from './DietMark';
 import { DishImage } from './DishImage';
+import { getDishNutrition, getGoalLabel } from '../utils/gymNutrition';
 
 interface DishCustomizeModalProps {
   item: MenuItem;
+  defaultTab?: 'recipe' | 'nutrition' | 'order';
   onClose: () => void;
   onAdd: (selection: CartSelection) => void;
 }
 
-export function DishCustomizeModal({ item, onClose, onAdd }: DishCustomizeModalProps) {
+export function DishCustomizeModal({ item, defaultTab, onClose, onAdd }: DishCustomizeModalProps) {
   const defaultPortion = item.portions && item.portions.length > 0 ? item.portions[0].id : undefined;
-  const [activeTab, setActiveTab] = useState<'recipe' | 'order'>(item.recipe ? 'recipe' : 'order');
+  const initialTab = defaultTab ?? (item.recipe ? 'recipe' : 'order');
+  const [activeTab, setActiveTab] = useState<'recipe' | 'nutrition' | 'order'>(initialTab);
+  const nutrition = getDishNutrition(item);
   const [portionId, setPortionId] = useState<string | undefined>(defaultPortion);
   const [addonIds, setAddonIds] = useState<string[]>([]);
   const [instructions, setInstructions] = useState('');
@@ -106,41 +110,176 @@ export function DishCustomizeModal({ item, onClose, onAdd }: DishCustomizeModalP
 
         {/* Tight Minimal Tab Switcher */}
         <div className="px-4 pt-2 border-b border-[#E6E6E2] bg-white shrink-0">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#F5F5F3]" role="tablist">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#F5F5F3]" role="tablist">
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'recipe'}
               onClick={() => setActiveTab('recipe')}
-              className={`h-8 rounded-md text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`h-8 rounded-md text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap px-1 ${
                 activeTab === 'recipe'
                   ? 'bg-white text-[#111111] shadow-sm font-semibold'
                   : 'text-[#6E6E6A] hover:text-[#111111]'
               }`}
             >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Authentic Recipe</span>
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span>Recipe</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'nutrition'}
+              onClick={() => setActiveTab('nutrition')}
+              className={`h-8 rounded-md text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap px-1 ${
+                activeTab === 'nutrition'
+                  ? 'bg-[#0F4C46] text-white shadow-sm font-semibold'
+                  : 'text-[#0F4C46] hover:bg-white/70'
+              }`}
+            >
+              <Dumbbell className="w-3.5 h-3.5 shrink-0" />
+              <span>Gym Macros</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'order'}
               onClick={() => setActiveTab('order')}
-              className={`h-8 rounded-md text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`h-8 rounded-md text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap px-1 ${
                 activeTab === 'order'
                   ? 'bg-white text-[#111111] shadow-sm font-semibold'
                   : 'text-[#6E6E6A] hover:text-[#111111]'
               }`}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Customize &amp; Order</span>
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span>Customize</span>
             </button>
           </div>
         </div>
 
         {/* Body */}
         <div className="px-4 py-3.5 overflow-y-auto flex-1 space-y-3.5">
-          {activeTab === 'recipe' && item.recipe ? (
+          {activeTab === 'nutrition' ? (
+            <div className="space-y-3.5">
+              {/* Top Tier & Timing Header */}
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DCE6E3] bg-[#F4F8F7] px-3.5 py-2.5">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#0F4C46]">
+                    {nutrition.timing} · Fitness Score {nutrition.score}/100
+                  </p>
+                  <p className="text-xs sm:text-[13px] font-semibold text-[#111111] mt-0.5 leading-snug">
+                    {nutrition.benefit}
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-[#0F4C46] text-white text-[11px] font-bold shrink-0">
+                  {nutrition.isGymFriendly ? nutrition.tier : 'Cheat'}
+                </span>
+              </div>
+
+              {/* 5-Cell Macro Grid */}
+              <div className="grid grid-cols-5 gap-1.5 text-center">
+                {[
+                  { label: 'Calories', value: `${nutrition.calories}`, sub: 'kcal', accent: false },
+                  { label: 'Protein', value: `${nutrition.protein}g`, sub: `${nutrition.macroSplit.proteinPct}%`, accent: true },
+                  { label: 'Carbs', value: `${nutrition.carbs}g`, sub: `${nutrition.macroSplit.carbsPct}%`, accent: false },
+                  { label: 'Fat', value: `${nutrition.fat}g`, sub: `${nutrition.macroSplit.fatPct}%`, accent: false },
+                  { label: 'Fiber', value: `${nutrition.fiber}g`, sub: 'gut', accent: false },
+                ].map((cell) => (
+                  <div
+                    key={cell.label}
+                    className={`rounded-xl py-2 px-1 border ${
+                      cell.accent
+                        ? 'border-[#0F4C46] bg-[#0F4C46] text-white'
+                        : 'border-[#E6E6E2] bg-[#F8F8F6] text-[#111111]'
+                    }`}
+                  >
+                    <p className={`text-[9px] font-medium ${cell.accent ? 'text-white/80' : 'text-[#6E6E6A]'}`}>
+                      {cell.label}
+                    </p>
+                    <p className="text-sm sm:text-[15px] font-extrabold tabular-nums leading-tight mt-0.5">
+                      {cell.value}
+                    </p>
+                    <p className={`text-[9px] tabular-nums ${cell.accent ? 'text-emerald-200' : 'text-[#767672]'}`}>
+                      {cell.sub}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Calorie Macro Split Bar */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-[#555552]">
+                  <span className="font-semibold text-[#111111]">Calorie Macro Split</span>
+                  <span className="tabular-nums text-[10px]">
+                    {nutrition.proteinPer100Cal}g protein / 100 kcal
+                  </span>
+                </div>
+                <div className="h-2 rounded-full overflow-hidden flex bg-[#ECECE8]" aria-label="Macro ratio">
+                  <div
+                    style={{ width: `${nutrition.macroSplit.proteinPct}%` }}
+                    className="h-full bg-[#0F766E] transition-all"
+                  />
+                  <div
+                    style={{ width: `${nutrition.macroSplit.carbsPct}%` }}
+                    className="h-full bg-amber-600 transition-all"
+                  />
+                  <div
+                    style={{ width: `${nutrition.macroSplit.fatPct}%` }}
+                    className="h-full bg-[#64748B] transition-all"
+                  />
+                </div>
+                <div className="flex items-center gap-3 text-[10px] text-[#555552] tabular-nums">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-[#0F766E]" />
+                    Protein {nutrition.macroSplit.proteinPct}%
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-amber-600" />
+                    Carbs {nutrition.macroSplit.carbsPct}%
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-[#64748B]" />
+                    Fat {nutrition.macroSplit.fatPct}%
+                  </span>
+                </div>
+              </div>
+
+              {/* Gym Goal Match Tags */}
+              {nutrition.goals.length > 0 && (
+                <div>
+                  <h3 className="text-xs font-semibold text-[#111111] mb-1.5">Best For Goals</h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {nutrition.goals.map((g) => (
+                      <span
+                        key={g}
+                        className="px-2.5 py-1 rounded-full bg-[#E8F2F0] text-[#0F4C46] text-[11px] font-semibold"
+                      >
+                        {getGoalLabel(g)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Benefits List */}
+              <div className="pt-2 border-t border-[#EFEFEC]">
+                <h3 className="text-xs font-semibold text-[#111111] mb-2">
+                  Training &amp; Recovery Benefits
+                </h3>
+                <ul className="space-y-2">
+                  {nutrition.highlights.map((hl, i) => (
+                    <li key={i} className="flex items-start gap-2 text-xs text-[#333330] leading-snug">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5" />
+                      <span>{hl}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <p className="text-[10px] text-[#767672] bg-[#F5F5F3] rounded-lg px-3 py-2 border border-[#E6E6E2]">
+                Values are estimated per standard restaurant serving based on dish ingredients and preparation style. Custom oil/spice notes can be added under Customize.
+              </p>
+            </div>
+          ) : activeTab === 'recipe' && item.recipe ? (
             <div className="space-y-3.5">
               <p className="text-xs sm:text-[13px] text-[#444441] leading-relaxed">
                 {item.description}

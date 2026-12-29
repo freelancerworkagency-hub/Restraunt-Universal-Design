@@ -27,21 +27,27 @@ export const IMG = {
   samosa: '/src/assets/images/dish_samosa_chaat_1798567669648.jpg',
   momos: '/src/assets/images/dish_momos_dumplings_1798567671554.jpg',
   masalaChai: '/src/assets/images/dish_masala_chai_1798567669547.jpg',
+  cafePasta: '/src/assets/images/pin_cafe_pasta_flatbread_1798571440478.jpg',
+  cafeSandwich: '/src/assets/images/pin_artisan_cafe_sandwich_1798571441780.jpg',
+  chocolateCake: '/src/assets/images/pin_bakery_chocolate_cake_1798571442043.jpg',
+  mithaiPlatter: '/src/assets/images/pin_indian_mithai_platter_1798571441596.jpg',
+  idliVada: '/src/assets/images/pin_south_idli_vada_1798571443069.jpg',
+  craftCooler: '/src/assets/images/pin_craft_cooler_shake_1798571444206.jpg',
 };
 
 export const PAN_INDIA_CATEGORIES = [
   { id: 'North Indian', name: 'North Indian', description: 'Slow-simmered gravies & classic curries', image: IMG.dalMakhani },
   { id: 'Biryani & Rice', name: 'Biryani & Rice', description: 'Dum-sealed saffron rice across regions', image: IMG.biryani },
-  { id: 'South Indian', name: 'South Indian', description: 'Crisp dosas, idlis & coastal stews', image: IMG.southIndian },
+  { id: 'South Indian', name: 'South Indian', description: 'Crisp dosas, idlis & coastal stews', image: IMG.idliVada },
   { id: 'Tandoor & Starters', name: 'Tandoor & Starters', description: 'Charcoal-grilled kebabs & tikkas', image: IMG.chickenTandoori },
   { id: 'Street Food & Chaat', name: 'Street Food & Chaat', description: 'Tangy chaats, rolls & bazaar bites', image: IMG.streetChaat },
   { id: 'Breads & Flatbreads', name: 'Breads & Flatbreads', description: 'Naan, kulcha, parathas & rotis', image: IMG.breads },
   { id: 'Indo-Chinese', name: 'Indo-Chinese', description: 'Wok-tossed noodles, chilli & manchurian', image: IMG.hakkaNoodles },
   { id: 'Regional Specials', name: 'Regional Specials', description: 'Iconic heirloom dishes by state', image: IMG.regional },
-  { id: 'Cafe Classics', name: 'Cafe Classics', description: 'Specialty coffee, toasts & bistro plates', image: IMG.cafeCoffee },
-  { id: 'Bakery & Pastries', name: 'Bakery & Pastries', description: 'Laminated croissants, loaves & cakes', image: IMG.bakery },
-  { id: 'Mithai & Desserts', name: 'Mithai & Desserts', description: 'Heritage sweets & warm confections', image: IMG.desserts },
-  { id: 'Beverages & Shakes', name: 'Beverages & Shakes', description: 'Lassi, sharbats, coolers & shakes', image: IMG.mangoLassi },
+  { id: 'Cafe Classics', name: 'Cafe Classics', description: 'Specialty coffee, toasts & bistro plates', image: IMG.cafeSandwich },
+  { id: 'Bakery & Pastries', name: 'Bakery & Pastries', description: 'Laminated croissants, loaves & cakes', image: IMG.chocolateCake },
+  { id: 'Mithai & Desserts', name: 'Mithai & Desserts', description: 'Heritage sweets & warm confections', image: IMG.mithaiPlatter },
+  { id: 'Beverages & Shakes', name: 'Beverages & Shakes', description: 'Lassi, sharbats, coolers & shakes', image: IMG.craftCooler },
   { id: 'Combos & Thalis', name: 'Combos & Thalis', description: 'Curated meal boxes & family feasts', image: IMG.combos },
 ];
 

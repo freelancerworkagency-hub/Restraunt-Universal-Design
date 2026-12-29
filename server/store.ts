@@ -34,6 +34,7 @@ import { STREET_AND_BREADS } from './catalog/streetAndBreads.ts';
 import { CHINESE_AND_REGIONAL } from './catalog/chineseAndRegional.ts';
 import { CAFE_AND_BAKERY } from './catalog/cafeAndBakery.ts';
 import { DESSERTS_DRINKS_COMBOS } from './catalog/dessertsDrinksCombos.ts';
+import { CATEGORY_COVER_IMAGES, resolveAuthenticDishImage } from './catalog/imageAudit.ts';
 
 const PAN_INDIA_SEED_MENU: MenuItem[] = [
   ...PART_1_MENU,
@@ -44,7 +45,10 @@ const PAN_INDIA_SEED_MENU: MenuItem[] = [
   ...CHINESE_AND_REGIONAL,
   ...CAFE_AND_BAKERY,
   ...DESSERTS_DRINKS_COMBOS,
-];
+].map((item) => ({
+  ...item,
+  image: resolveAuthenticDishImage(item),
+}));
 
 const IMAGES = {
   biryani: '/src/assets/images/cat_biryani_1798555976709.jpg',
@@ -1120,7 +1124,7 @@ function buildSeedCategories(): CategoryRecord[] {
 
 function buildSeedStore(): StoreData {
   return {
-    catalogVersion: 2,
+    catalogVersion: 3,
     nextOrderNum: 1042,
     partnerAuth: null,
     categories: buildSeedCategories(),
@@ -1140,6 +1144,7 @@ function buildSeedStore(): StoreData {
 function hydrateStore(raw: Partial<StoreData>): StoreData {
   const seed = buildSeedStore();
   const isV2 = raw.catalogVersion === 2;
+  const isV3 = raw.catalogVersion === 3;
   const deletedSeedIds = Array.isArray(raw.deletedSeedIds)
     ? raw.deletedSeedIds.filter((id): id is string => typeof id === 'string')
     : [];
@@ -1147,22 +1152,29 @@ function hydrateStore(raw: Partial<StoreData>): StoreData {
 
   const categories: CategoryRecord[] =
     Array.isArray(raw.categories) && raw.categories.length > 0
-      ? raw.categories.map((c, idx) => ({
-          id: String(c.id || c.name).trim(),
-          name: String(c.name || c.id).trim(),
-          description: typeof c.description === 'string' ? c.description : '',
-          image: typeof c.image === 'string' ? c.image : '',
-          order: typeof c.order === 'number' ? c.order : idx,
-        }))
+      ? raw.categories.map((c, idx) => {
+          const id = String(c.id || c.name).trim();
+          const currentImg = typeof c.image === 'string' ? c.image : '';
+          const shouldUpgradeCover = !isV3 && !currentImg.startsWith('/uploads/') && CATEGORY_COVER_IMAGES[id];
+          return {
+            id,
+            name: String(c.name || c.id).trim(),
+            description: typeof c.description === 'string' ? c.description : '',
+            image: shouldUpgradeCover ? CATEGORY_COVER_IMAGES[id] : currentImg,
+            order: typeof c.order === 'number' ? c.order : idx,
+          };
+        })
       : buildSeedCategories();
 
   const existingMenu = Array.isArray(raw.menu) ? raw.menu : [];
   let mergedMenu: MenuItem[];
 
-  if (isV2 && existingMenu.length > 0) {
-    // Source of truth is the partner-editable store once migrated to v2.
+  if ((isV2 || isV3) && existingMenu.length > 0) {
+    // Source of truth is the partner-editable store once migrated to v2+.
+    // On one-time upgrade to v3, audit dish images while preserving all custom edits and /uploads/ photos.
     mergedMenu = existingMenu.map((item) => ({
       ...item,
+      image: !isV3 ? resolveAuthenticDishImage(item) : item.image,
       specialTags: Array.isArray(item.specialTags) ? item.specialTags : undefined,
     }));
     const existingIds = new Set(mergedMenu.map((m) => m.id));
@@ -1188,7 +1200,7 @@ function hydrateStore(raw: Partial<StoreData>): StoreData {
           price: existing.price || seedItem.price,
           specialTags: Array.isArray(existing.specialTags) ? existing.specialTags : undefined,
           recipe: seedItem.recipe,
-          image: seedItem.image,
+          image: existing.image?.startsWith('/uploads/') ? existing.image : seedItem.image,
           category: seedItem.category,
         };
       }
@@ -1211,7 +1223,7 @@ function hydrateStore(raw: Partial<StoreData>): StoreData {
   }));
 
   return {
-    catalogVersion: 2,
+    catalogVersion: 3,
     nextOrderNum: typeof raw.nextOrderNum === 'number' ? raw.nextOrderNum : seed.nextOrderNum,
     partnerAuth: raw.partnerAuth ?? null,
     categories,

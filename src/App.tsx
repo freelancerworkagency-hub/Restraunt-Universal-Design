@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Clock,
   Crown,
+  Dumbbell,
   ExternalLink,
   Heart,
   MapPin,
@@ -36,12 +37,14 @@ import { DietMark } from './components/DietMark';
 import { DishCustomizeModal } from './components/DishCustomizeModal';
 import { DishImage } from './components/DishImage';
 import { Footer } from './components/Footer';
+import { GymStatsBar } from './components/GymStatsBar';
 import { Header, type AppView } from './components/Header';
 import { PartnerPortalView } from './components/PartnerPortalView';
 import { PromoCarousel, type AdSlide } from './components/PromoCarousel';
 import { ReserveModal } from './components/ReserveModal';
 import { TableQrModal } from './components/TableQrModal';
 import { TrackOrderView } from './components/TrackOrderView';
+import { getDishNutrition, matchesGymGoal, type GymGoalTag } from './utils/gymNutrition';
 import {
   applyThemePreset,
   loadBrandConfig,
@@ -84,11 +87,13 @@ export default function App() {
   // Filters
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'non-veg' | 'egg'>('all');
+  const [gymMode, setGymMode] = useState(false);
+  const [gymGoal, setGymGoal] = useState<GymGoalTag>('all');
   const [under200Only, setUnder200Only] = useState(false);
   const [bestsellersOnly, setBestsellersOnly] = useState(false);
   const [showFavsOnly, setShowFavsOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'popular' | 'price_asc' | 'price_desc' | 'rating'>('popular');
+  const [sortBy, setSortBy] = useState<'popular' | 'rating' | 'price_asc' | 'price_desc' | 'protein_desc' | 'calories_asc'>('popular');
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [filteredVisibleCount, setFilteredVisibleCount] = useState<number>(48);
 
@@ -291,6 +296,9 @@ export default function App() {
     if (dietFilter !== 'all') {
       items = items.filter((item) => item.diet === dietFilter);
     }
+    if (gymMode) {
+      items = items.filter((item) => matchesGymGoal(getDishNutrition(item), gymGoal));
+    }
     if (under200Only) {
       items = items.filter((item) => item.price < 200);
     }
@@ -316,6 +324,20 @@ export default function App() {
       case 'rating':
         items.sort((a, b) => b.rating - a.rating);
         break;
+      case 'protein_desc':
+        items.sort(
+          (a, b) =>
+            getDishNutrition(b).protein - getDishNutrition(a).protein ||
+            getDishNutrition(b).score - getDishNutrition(a).score
+        );
+        break;
+      case 'calories_asc':
+        items.sort(
+          (a, b) =>
+            getDishNutrition(a).calories - getDishNutrition(b).calories ||
+            getDishNutrition(b).protein - getDishNutrition(a).protein
+        );
+        break;
       default:
         items.sort(
           (a, b) => Number(b.isPopular) - Number(a.isPopular) || b.reviewsCount - a.reviewsCount
@@ -327,6 +349,8 @@ export default function App() {
     menu,
     selectedCategory,
     dietFilter,
+    gymMode,
+    gymGoal,
     under200Only,
     bestsellersOnly,
     showFavsOnly,
@@ -334,6 +358,38 @@ export default function App() {
     searchQuery,
     sortBy,
   ]);
+
+  const gymStats = useMemo(() => {
+    if (!gymMode || filteredMenu.length === 0) {
+      return { avgProtein: 0, avgCalories: 0 };
+    }
+    let totalP = 0;
+    let totalCal = 0;
+    for (const item of filteredMenu) {
+      const n = getDishNutrition(item);
+      totalP += n.protein;
+      totalCal += n.calories;
+    }
+    return {
+      avgProtein: Math.round(totalP / filteredMenu.length),
+      avgCalories: Math.round(totalCal / filteredMenu.length),
+    };
+  }, [gymMode, filteredMenu]);
+
+  const cartMacros = useMemo(() => {
+    if (cart.length === 0) return { protein: 0, calories: 0 };
+    const byId = new Map(menu.map((m) => [m.id, m]));
+    let protein = 0;
+    let calories = 0;
+    for (const entry of cart) {
+      const item = byId.get(entry.itemId);
+      if (!item) continue;
+      const n = getDishNutrition(item);
+      protein += n.protein * entry.quantity;
+      calories += n.calories * entry.quantity;
+    }
+    return { protein: Math.round(protein), calories: Math.round(calories) };
+  }, [cart, menu]);
 
   const totalCartCount = useMemo(
     () => cart.reduce((sum, entry) => sum + entry.quantity, 0),
@@ -409,7 +465,7 @@ export default function App() {
 
   useEffect(() => {
     setFilteredVisibleCount(48);
-  }, [selectedCategory, dietFilter, under200Only, bestsellersOnly, showFavsOnly, searchQuery, sortBy]);
+  }, [selectedCategory, dietFilter, gymMode, gymGoal, under200Only, bestsellersOnly, showFavsOnly, searchQuery, sortBy]);
 
   const popularScrollRef = useRef<HTMLDivElement | null>(null);
   const popularPausedRef = useRef(false);
@@ -490,6 +546,7 @@ export default function App() {
     selectedCategory === 'All' &&
     !searchQuery.trim() &&
     !showFavsOnly &&
+    !gymMode &&
     !under200Only &&
     !bestsellersOnly &&
     sortBy === 'popular';
@@ -661,25 +718,24 @@ export default function App() {
   const renderDishCard = (item: MenuItem, isHorizontal = false, keyOverride?: string) => {
     const isFav = favorites.includes(item.id);
     const qty = cartQtyByItemId.get(item.id) ?? 0;
+    const nutrition = gymMode && !isHorizontal ? getDishNutrition(item) : null;
     return (
       <article
         key={keyOverride ?? item.id}
-        className={`group bg-white border border-[#E6E6E2] overflow-hidden flex flex-col transition-colors hover:border-[var(--accent)]/50 ${
-          isHorizontal
-            ? 'w-[136px] sm:w-[152px] lg:w-[164px] shrink-0 rounded-xl'
-            : 'rounded-2xl'
+        className={`group bg-white border border-[#E6E6E2] overflow-hidden flex flex-col transition-colors hover:border-[var(--accent)]/50 rounded-xl ${
+          isHorizontal ? 'w-[126px] sm:w-[138px] lg:w-[148px] shrink-0' : ''
         }`}
       >
         <div
           className={`relative bg-[#F2F2EF] overflow-hidden ${
-            isHorizontal ? 'aspect-[5/4]' : 'aspect-[4/3]'
+            isHorizontal ? 'aspect-[4/3]' : 'aspect-[16/10]'
           }`}
         >
           <button
             type="button"
             onClick={() => setCustomizingItem(item)}
             className="w-full h-full block text-left"
-            aria-label={`Customize ${item.name}`}
+            aria-label={`Open ${item.name}`}
           >
             <DishImage
               src={item.image}
@@ -695,41 +751,36 @@ export default function App() {
             aria-label={
               isFav ? `Remove ${item.name} from favorites` : `Save ${item.name} to favorites`
             }
-            className={`rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/65 transition-colors absolute ${
-              isHorizontal ? 'w-6 h-6 top-1.5 right-1.5' : 'w-8 h-8 top-2 right-2'
-            }`}
+            className="w-6 h-6 top-1.5 right-1.5 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/65 transition-colors absolute"
           >
             <Heart
-              className={`${isHorizontal ? 'w-3 h-3' : 'w-3.5 h-3.5'} ${
+              className={`w-3 h-3 ${
                 isFav ? 'fill-[var(--accent)] text-[var(--accent)]' : 'text-white'
               }`}
             />
           </button>
           {!item.available && (
-            <div
-              className={`absolute inset-x-0 bottom-0 bg-[#111111]/85 text-white font-semibold text-center ${
-                isHorizontal ? 'text-[9px] py-0.5' : 'text-[11px] py-1'
-              }`}
-            >
+            <div className="absolute inset-x-0 bottom-0 bg-[#111111]/85 text-white text-[9px] py-0.5 font-semibold text-center">
               Out of Stock
+            </div>
+          )}
+          {item.available && nutrition && (
+            <div className="absolute left-1.5 bottom-1.5 px-1.5 py-0.5 rounded bg-[#0F4C46]/92 backdrop-blur-sm text-white text-[9px] font-semibold tracking-tight tabular-nums leading-none">
+              {nutrition.calories} kcal · {nutrition.timing}
             </div>
           )}
         </div>
 
-        <div className={isHorizontal ? 'p-1.5 sm:p-2 flex-1 flex flex-col' : 'p-2.5 sm:p-3.5 flex-1 flex flex-col'}>
-          <div
-            className={`flex items-center justify-between gap-1 text-[#6E6E6A] ${
-              isHorizontal ? 'text-[9px] sm:text-[10px] mb-0.5' : 'text-[11px] sm:text-xs mb-1'
-            }`}
-          >
+        <div className={isHorizontal ? 'p-1.5 flex-1 flex flex-col' : 'p-2 flex-1 flex flex-col'}>
+          <div className="flex items-center justify-between gap-1 text-[#6E6E6A] text-[10px] mb-0.5 leading-none">
             <span className="inline-flex items-center gap-1 min-w-0">
-              <span className={isHorizontal ? 'scale-75 origin-left -mr-0.5 shrink-0' : 'shrink-0'}>
+              <span className="scale-75 origin-left -mr-0.5 shrink-0">
                 <DietMark diet={item.diet} />
               </span>
               <span className="truncate">{item.category}</span>
             </span>
             <span className="inline-flex items-center gap-0.5 font-semibold text-[#111111] tabular-nums shrink-0">
-              <Star className={`${isHorizontal ? 'w-2.5 h-2.5' : 'w-3 h-3'} fill-amber-500 text-amber-500`} />
+              <Star className="w-2.5 h-2.5 fill-amber-500 text-amber-500" />
               {item.rating.toFixed(1)}
             </span>
           </div>
@@ -738,80 +789,61 @@ export default function App() {
             type="button"
             onClick={() => setCustomizingItem(item)}
             className="text-left focus-visible:outline-none"
+            title={item.name}
           >
             <h3
-              className={`font-bold text-[#111111] group-hover:text-[var(--accent)] transition-colors leading-tight ${
-                isHorizontal
-                  ? 'text-[11px] sm:text-xs line-clamp-1'
-                  : 'text-[13px] sm:text-[15px] leading-snug line-clamp-2 sm:line-clamp-1'
+              className={`font-semibold text-[#111111] group-hover:text-[var(--accent)] transition-colors leading-snug line-clamp-1 ${
+                isHorizontal ? 'text-[11px]' : 'text-[12px]'
               }`}
             >
               {item.name}
             </h3>
           </button>
 
-          {!isHorizontal && item.specialTags && item.specialTags.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1 mt-1">
-              {item.specialTags.slice(0, 2).map((tag) => (
-                <span
-                  key={tag}
-                  className="text-[10px] font-semibold tracking-wide text-[var(--accent)]"
-                >
-                  {tag}
-                </span>
-              ))}
+          {nutrition && (
+            <div className="mt-1 space-y-1">
+              <div className="flex items-center justify-between gap-1 text-[10px] tabular-nums leading-none">
+                <span className="font-extrabold text-[#0F4C46]">{nutrition.protein}g P</span>
+                <span className="text-[#5B6865]">{nutrition.carbs}g C</span>
+                <span className="text-[#5B6865]">{nutrition.fat}g F</span>
+              </div>
+              <div className="h-[3px] rounded-full overflow-hidden flex bg-[#ECECE8]" aria-hidden="true">
+                <div style={{ width: `${nutrition.macroSplit.proteinPct}%` }} className="h-full bg-[#0F766E]" />
+                <div style={{ width: `${nutrition.macroSplit.carbsPct}%` }} className="h-full bg-amber-600" />
+                <div style={{ width: `${nutrition.macroSplit.fatPct}%` }} className="h-full bg-[#64748B]" />
+              </div>
+              <p className="text-[10px] text-[#5B6865] leading-none truncate">
+                {nutrition.benefit}
+              </p>
             </div>
           )}
 
-          {!isHorizontal && (
-            <p className="hidden sm:line-clamp-2 text-xs text-[#6E6E6A] mt-1 leading-relaxed flex-1">
-              {item.description}
+          {!isHorizontal && !gymMode && item.specialTags && item.specialTags.length > 0 && (
+            <p className="text-[9px] font-semibold tracking-wide text-[var(--accent)] truncate mt-0.5 leading-none">
+              {item.specialTags.slice(0, 2).join(' · ')}
             </p>
           )}
 
-          <div
-            className={`mt-auto border-t border-[#ECECE8] flex items-center justify-between gap-1 ${
-              isHorizontal ? 'pt-1.5 mt-1.5' : 'pt-2.5 sm:pt-3 sm:mt-3 gap-1.5'
-            }`}
-          >
-            <span
-              className={`font-extrabold text-[#111111] tabular-nums ${
-                isHorizontal ? 'text-xs' : 'text-[14px] sm:text-base'
-              }`}
-            >
+          <div className="mt-auto pt-1.5 mt-1.5 border-t border-[#EFEFEC] flex items-center justify-between gap-1">
+            <span className={`font-bold text-[#111111] tabular-nums ${isHorizontal ? 'text-[11px]' : 'text-[13px]'}`}>
               ₹{item.price}
             </span>
             <div className="flex items-center gap-1">
-              {!isHorizontal && (
-                <button
-                  type="button"
-                  onClick={() => setCustomizingItem(item)}
-                  className="hidden sm:inline-flex items-center h-8 px-2 rounded-lg text-[11px] font-medium text-[#555552] hover:bg-[#F2F2EF] hover:text-[#111111] transition-colors"
-                >
-                  Recipe
-                </button>
-              )}
               {qty > 0 ? (
                 <div
-                  className={`inline-flex items-center bg-[var(--accent)] text-white overflow-hidden shrink-0 ${
-                    isHorizontal ? 'h-6 rounded-lg' : 'h-8 sm:h-9 rounded-xl'
+                  className={`inline-flex items-center bg-[var(--accent)] text-white overflow-hidden shrink-0 rounded-lg ${
+                    isHorizontal ? 'h-6' : 'h-7'
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => handleDecrementItem(item.id)}
                     aria-label={`Remove one ${item.name}`}
-                    className={`${
-                      isHorizontal ? 'w-5' : 'w-7 sm:w-8'
-                    } h-full flex items-center justify-center hover:bg-[var(--accent-hover)] transition-colors`}
+                    className={`${isHorizontal ? 'w-5' : 'w-6'} h-full flex items-center justify-center hover:bg-[var(--accent-hover)] transition-colors`}
                   >
-                    <Minus className={`${isHorizontal ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} stroke-[2.5]`} />
+                    <Minus className="w-3 h-3 stroke-[2.5]" />
                   </button>
-                  <span
-                    className={`${
-                      isHorizontal ? 'min-w-[14px] text-[10px]' : 'min-w-[18px] text-xs'
-                    } text-center font-extrabold tabular-nums`}
-                  >
+                  <span className="min-w-[14px] text-[10px] text-center font-extrabold tabular-nums">
                     {qty}
                   </span>
                   <button
@@ -819,11 +851,9 @@ export default function App() {
                     disabled={!item.available}
                     onClick={() => handleQuickAdd(item)}
                     aria-label={`Add one more ${item.name}`}
-                    className={`${
-                      isHorizontal ? 'w-5' : 'w-7 sm:w-8'
-                    } h-full flex items-center justify-center hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-40`}
+                    className={`${isHorizontal ? 'w-5' : 'w-6'} h-full flex items-center justify-center hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-40`}
                   >
-                    <Plus className={`${isHorizontal ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} stroke-[2.5]`} />
+                    <Plus className="w-3 h-3 stroke-[2.5]" />
                   </button>
                 </div>
               ) : (
@@ -832,11 +862,11 @@ export default function App() {
                   disabled={!item.available}
                   onClick={() => handleQuickAdd(item)}
                   aria-label={`Add ${item.name} to cart`}
-                  className={`bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white flex items-center justify-center transition-colors disabled:opacity-40 shrink-0 ${
-                    isHorizontal ? 'w-6 h-6 rounded-lg' : 'w-8 h-8 sm:w-9 sm:h-9 rounded-xl'
+                  className={`bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white flex items-center justify-center transition-colors disabled:opacity-40 shrink-0 rounded-lg ${
+                    isHorizontal ? 'w-6 h-6' : 'w-7 h-7'
                   }`}
                 >
-                  <Plus className={`${isHorizontal ? 'w-3 h-3' : 'w-4 h-4'} stroke-[2.5]`} />
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                 </button>
               )}
             </div>
@@ -1168,6 +1198,32 @@ export default function App() {
 
                   <button
                     type="button"
+                    role="switch"
+                    aria-checked={gymMode}
+                    onClick={() => {
+                      setGymMode((prev) => {
+                        const next = !prev;
+                        if (next) {
+                          setSortBy('protein_desc');
+                          setGymGoal('all');
+                        } else if (sortBy === 'protein_desc' || sortBy === 'calories_asc') {
+                          setSortBy('popular');
+                        }
+                        return next;
+                      });
+                    }}
+                    className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      gymMode
+                        ? 'border-[#0F4C46] bg-[#0F4C46] text-white'
+                        : 'border-[#DCDCD7] bg-white text-[#444441] hover:border-[#0F4C46]/60'
+                    }`}
+                  >
+                    <Dumbbell className="w-3.5 h-3.5" />
+                    <span>Gym</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setUnder200Only((prev) => !prev)}
                     className={`inline-flex items-center h-8 px-2.5 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                       under200Only
@@ -1197,6 +1253,8 @@ export default function App() {
                     aria-label="Sort dishes"
                     className="h-8 px-2 rounded-lg border border-[#DCDCD7] bg-white text-[11px] font-medium text-[#444441] focus:outline-none focus:border-[#111111] shrink-0"
                   >
+                    {gymMode && <option value="protein_desc">High Protein</option>}
+                    {gymMode && <option value="calories_asc">Low Calories</option>}
                     <option value="popular">Popular</option>
                     <option value="rating">Top Rated</option>
                     <option value="price_asc">Low–High</option>
@@ -1205,12 +1263,28 @@ export default function App() {
                 </div>
               </div>
 
+              {gymMode && (
+                <GymStatsBar
+                  activeGoal={gymGoal}
+                  onSelectGoal={setGymGoal}
+                  dishCount={filteredMenu.length}
+                  avgProtein={gymStats.avgProtein}
+                  avgCalories={gymStats.avgCalories}
+                  vegActive={dietFilter === 'veg'}
+                  onToggleVeg={() => setDietFilter((prev) => (prev === 'veg' ? 'all' : 'veg'))}
+                  cartProtein={cartMacros.protein}
+                  cartCalories={cartMacros.calories}
+                  cartCount={totalCartCount}
+                  onOpenCart={() => setCartOpen(true)}
+                />
+              )}
+
               {loadingMenu && (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-                  {[1, 2, 3, 4].map((n) => (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
                     <div
                       key={n}
-                      className="rounded-2xl border border-[#E6E6E2] bg-[#F2F2EF] h-56 sm:h-72 animate-pulse"
+                      className="rounded-xl border border-[#E6E6E2] bg-[#F2F2EF] h-40 animate-pulse"
                     />
                   ))}
                 </div>
@@ -1237,10 +1311,13 @@ export default function App() {
                     onClick={() => {
                       setSelectedCategory('All');
                       setDietFilter('all');
+                      setGymMode(false);
+                      setGymGoal('all');
                       setUnder200Only(false);
                       setBestsellersOnly(false);
                       setShowFavsOnly(false);
                       setSearchQuery('');
+                      setSortBy('popular');
                     }}
                     className="mt-4 h-10 px-5 rounded-full bg-[var(--accent)] text-white text-xs font-bold hover:bg-[var(--accent-hover)] transition-colors"
                   >
@@ -1250,31 +1327,31 @@ export default function App() {
               )}
 
               {!loadingMenu && !menuError && filteredMenu.length > 0 && showGroupedFullMenu && (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {groupedFullMenu.map(({ category, items }) => {
                     const isExpanded = Boolean(expandedCategories[category.id]);
-                    const visibleItems = isExpanded ? items : items.slice(0, 8);
+                    const visibleItems = isExpanded ? items : items.slice(0, 12);
                     const hiddenCount = items.length - visibleItems.length;
                     return (
-                      <div key={category.id} className="space-y-2">
+                      <div key={category.id} className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2 border-b border-[#E6E6E2] pb-1">
-                          <div className="flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-full overflow-hidden ring-1 ring-[#E6E6E2] shrink-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-5 h-5 rounded-full overflow-hidden ring-1 ring-[#E6E6E2] shrink-0">
                               <DishImage
                                 src={category.image}
                                 alt={category.name}
                                 className="w-full h-full object-cover"
                               />
                             </span>
-                            <h3 className="text-sm sm:text-base font-bold text-[#111111] tracking-tight">
+                            <h3 className="text-xs sm:text-sm font-bold text-[#111111] tracking-tight">
                               {category.name}
                             </h3>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[11px] font-medium text-[#6E6E6A] tabular-nums">
+                            <span className="text-[10px] font-medium text-[#6E6E6A] tabular-nums">
                               {items.length} {items.length === 1 ? 'dish' : 'dishes'}
                             </span>
-                            {items.length > 8 && (
+                            {items.length > 12 && (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1283,14 +1360,14 @@ export default function App() {
                                     [category.id]: !prev[category.id],
                                   }))
                                 }
-                                className="text-[11px] font-semibold text-[var(--accent)] hover:underline whitespace-nowrap"
+                                className="text-[10px] font-semibold text-[var(--accent)] hover:underline whitespace-nowrap"
                               >
                                 {isExpanded ? 'Show less' : `View all`}
                               </button>
                             )}
                           </div>
                         </div>
-                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-2.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
                           {visibleItems.map((item) => renderDishCard(item))}
                         </div>
                         {hiddenCount > 0 && (
@@ -1303,7 +1380,7 @@ export default function App() {
                                   [category.id]: true,
                                 }))
                               }
-                              className="h-8 px-4 rounded-full border border-[#DCDCD7] bg-white hover:border-[#111111] text-[11px] font-semibold text-[#111111] transition-colors"
+                              className="h-7 px-3.5 rounded-full border border-[#DCDCD7] bg-white hover:border-[#111111] text-[10px] font-semibold text-[#111111] transition-colors"
                             >
                               Show {hiddenCount} more in {category.name}
                             </button>
@@ -1316,8 +1393,8 @@ export default function App() {
               )}
 
               {!loadingMenu && !menuError && filteredMenu.length > 0 && !showGroupedFullMenu && (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-2.5">
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
                     {filteredMenu.slice(0, filteredVisibleCount).map((item) => renderDishCard(item))}
                   </div>
                   {filteredMenu.length > filteredVisibleCount && (
@@ -1719,6 +1796,7 @@ export default function App() {
       {customizingItem && (
         <DishCustomizeModal
           item={customizingItem}
+          defaultTab={gymMode ? 'nutrition' : undefined}
           onClose={() => setCustomizingItem(null)}
           onAdd={handleAddCustomized}
         />
@@ -1837,9 +1915,14 @@ export default function App() {
               <div className="text-left leading-tight">
                 <p className="text-xs font-extrabold tabular-nums">
                   {totalCartCount} {totalCartCount === 1 ? 'item' : 'items'} · ₹{estimatedCartSubtotal}
+                  {gymMode && cartMacros.protein > 0 && (
+                    <span className="text-emerald-300 font-semibold"> · {cartMacros.protein}g P</span>
+                  )}
                 </p>
                 <p className="text-[10px] text-[#C9C9C4]">
-                  {estimatedCartSubtotal >= (goldMember ? 199 : 299)
+                  {gymMode && cartMacros.calories > 0
+                    ? `Est. ${cartMacros.calories} kcal total in bag`
+                    : estimatedCartSubtotal >= (goldMember ? 199 : 299)
                     ? 'Free delivery unlocked'
                     : 'Plus taxes & delivery at checkout'}
                 </p>
